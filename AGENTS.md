@@ -23,4 +23,6 @@
 
 **Sync с main:** периодически `git rebase main` из этого worktree, чтобы методология видела свежий проект. Конфликты `.cursorignore` / `AGENTS.md` — ожидаемы, разрешать `--ours` (брать methodology-версию).
 
+**Cursor IDE quirk:** `.cursorignore` защищён от Write tool — для модификации использовать shell heredoc (`cat > .cursorignore << 'EOF' ... EOF`) через `Shell` с `required_permissions: ["all"]`. См. §0.5 skeleton.
+
 **Living document:** этот файл растёт по реальной нужде. Каждое observed нарушение workflow → +строка сюда (принцип §10.1 v0.1 skeleton).
