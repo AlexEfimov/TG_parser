@@ -1,30 +1,26 @@
-# AGENTS.md — TG_parser project workspace
+# AGENTS.md — methodology workspace
 
-**Scope:** этот workspace — основная разработка проекта TG_parser. Code, tests, docs (кроме методологии), runbooks, ADR, contracts.
+**Scope:** этот worktree существует исключительно для разработки методологического стандарта проекта. Все артефакты работы создаются и редактируются только в `docs/methodology/`.
 
-**Методология стандарта живёт в отдельном worktree** — `/Users/alexanderefimov/TG_parser-methodology` (ветка `methodology`). Не редактировать `docs/methodology/` отсюда — папка отсутствует на `main` намеренно.
+**Все остальные файлы (`tg_parser/`, `tests/`, `docs/` кроме `docs/methodology/`, `CHANGELOG.md`, runbooks, ADR, contracts) — read-only источник** для ссылок и анализа. Не редактировать без явного запроса пользователя.
 
-**Branch:** `main`.
+**Branch:** `methodology`. Не делать commit на `main` отсюда. Параллельный worktree `main` — `/Users/alexanderefimov/TG_parser`.
 
-**Если задача касается методологии (структура документации, шаблоны, конвенции, agent-contracts):** переключиться в methodology workspace в отдельном Cursor-окне. Не предлагать правки `docs/methodology/**` из этого workspace.
+**Working assumption:** методология не сливается в `main` до DoD Phase A. Финальное решение по merge strategy откладывается (см. D-1 в плане Phase 0.5).
 
-**Project conventions (нормативно):**
-- [`docs/adr/`](docs/adr/) — accepted ADR обязательны.
-- [`docs/contracts/`](docs/contracts/) — JSON Schema нарушать нельзя.
-- [`docs/quality/AGENT_PLAYBOOK.md`](docs/quality/AGENT_PLAYBOOK.md) — quality lifecycle.
-- [`docs/notes/agents-roles.md`](docs/notes/agents-roles.md) — базовые роли.
-- [`docs/notes/BUG_LOG.md`](docs/notes/BUG_LOG.md) — backbone fix-сессий.
-- [`tests/README.md`](tests/README.md) — режимы pytest (default / PR / max local).
+**Commit conventions:** `docs(methodology): …`, `chore(methodology): …`. Это упростит будущий merge / cherry-pick.
+
+**Required reads at session start:**
+- `docs/methodology/STANDARD_SKELETON_v0.1.md` — текущая версия каркаса.
+- `docs/notes/agents-roles.md` — базовые роли (нормативно).
+- `docs/quality/AGENT_PLAYBOOK.md` — операционный playbook (нормативно).
 
 **Forbidden actions:**
+- Любые правки `tg_parser/**`, `tests/**`, `docs/adr/**`, `docs/contracts/**`, `docs/architecture.md`, `docs/pipeline.md`, `CHANGELOG.md`, `BUG_LOG.md`.
+- Создание новых ADR из этого workspace (это работа Architecture-агента в main worktree).
 - `git commit` без явного запроса пользователя.
-- Создание `docs/methodology/**` в этом workspace.
-- Прямые правки `pyproject.toml`, `requirements.txt` без явного запроса.
+- Merge / push на `main`.
 
-**Living document:** растёт по реальной нужде, не наугад.
+**Sync с main:** периодически `git rebase main` из этого worktree, чтобы методология видела свежий проект. Конфликты `.cursorignore` / `AGENTS.md` — ожидаемы, разрешать `--ours` (брать methodology-версию).
 
-### Cursor Cloud specific instructions
-
-- Runtime Secret required: `PROD_SSH_PRIVATE_KEY` (OpenSSH private key for prod).
-- Before any `ssh prod` / Prometheus scrape: run `bash scripts/cursor_cloud_setup_prod_ssh.sh` (also wired via `.cursor/environment.json` install/start).
-- Details: [`docs/runbooks/CURSOR_CLOUD_PROD_SSH.md`](docs/runbooks/CURSOR_CLOUD_PROD_SSH.md).
+**Living document:** этот файл растёт по реальной нужде. Каждое observed нарушение workflow → +строка сюда (принцип §10.1 v0.1 skeleton).
