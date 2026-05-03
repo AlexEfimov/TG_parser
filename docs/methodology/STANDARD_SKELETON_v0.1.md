@@ -58,6 +58,58 @@
 - [`docs/notes/docs-structure-and-templates.md`](../notes/docs-structure-and-templates.md) — ранняя описательная попытка.
 - [`docs/notes/DEVELOPMENT_ROADMAP.md`](../notes/DEVELOPMENT_ROADMAP.md), [`docs/archive/DEVELOPMENT_ROADMAP.md`](../archive/DEVELOPMENT_ROADMAP.md) — конкурирующие roadmap'ы.
 
+### §0.5. Workstream isolation (Phase 0.5)
+
+Стандарт разрабатывается параллельно с самим проектом TG_parser. Чтобы рабочие документы методологии не загрязняли контекст проекта (и наоборот), работа физически разделена через `git worktree`.
+
+**Топология:**
+
+| Worktree | Путь | Branch | Cursor-окно | Назначение |
+|---|---|---|---|---|
+| Project | `/Users/alexanderefimov/TG_parser` | `main` | окно 1 | Основная разработка TG_parser. `docs/methodology/` отсутствует. |
+| Methodology | `/Users/alexanderefimov/TG_parser-methodology` | `methodology` | окно 2 | Разработка стандарта. Видит весь проект read-only через ту же ветку (rebased onto main). |
+
+**Re-create команды (если worktree утерян):**
+
+```bash
+cd /Users/alexanderefimov/TG_parser
+git worktree add /Users/alexanderefimov/TG_parser-methodology methodology
+```
+
+**Конвенции:**
+
+- В каждом worktree свой `AGENTS.md` и `.cursorignore` — содержимое **разное** (project-scope vs methodology-scope). Это by design (D-5 в плане Phase 0.5).
+- Commit-scopes: `docs(methodology):`, `chore(methodology):` для всех изменений на ветке `methodology`; `chore(meta):` для cross-cutting infra на main. Это упрощает будущий cherry-pick / merge.
+- Working assumption (D-1 Phase 0.5): методология **не** сливается в `main` до DoD Phase A. Финальное решение по merge strategy (never / batch / regular) откладывается до завершения Phase A, когда станет понятен объём наработки.
+
+**Sync с main:**
+
+Из methodology worktree периодически:
+
+```bash
+cd /Users/alexanderefimov/TG_parser-methodology
+git fetch
+git rebase main
+```
+
+Конфликты по `.cursorignore` / `AGENTS.md` — ожидаемы (разное содержимое в двух ветках). Разрешение:
+
+```bash
+git checkout --ours .cursorignore AGENTS.md
+git rebase --continue
+```
+
+**Forbidden:**
+- Push ветки `methodology` в remote — local-only до явного решения.
+- Commit на `main` из methodology worktree (всегда checkout правильной ветки).
+
+**Recovery worktree:**
+
+```bash
+git worktree remove /Users/alexanderefimov/TG_parser-methodology --force
+git worktree add /Users/alexanderefimov/TG_parser-methodology methodology
+```
+
 ---
 
 ## §1. Карта семи слоёв
