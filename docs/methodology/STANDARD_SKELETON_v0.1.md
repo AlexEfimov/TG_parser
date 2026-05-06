@@ -1,8 +1,17 @@
-# PROJECT_METHOD — Standard Skeleton (v0.1, DRAFT)
+# PROJECT_METHOD — Standard Skeleton (v0.1, Phase 0 Snapshot)
 
-> **Цель документа:** зафиксировать архитектуру (каркас) будущего стандарта работы над проектом и над документацией. Это не сам стандарт — это **карта местности**, на основе которой в Фазе A вырастет полноценный методологический корпус (`docs/methodology/` с шаблонами), а в Фазе B — переносимый starter-kit для других проектов.
+> **Status:** `Snapshot of Phase 0` — current corpus see [`00-overview.md`](00-overview.md).
+> **Resolution:** P-1 = `Snapshot` (Phase A Wave A5, 2026-05-06; user-confirmed).
+> **Why kept:** содержит уникальные данные §0.4 (источники Phase 0), §0.5 (workstream isolation), §15 (inventory), не вошедшие в `00-overview.md`. Также — исходный gap-list §12, переработан в [`PHASE_A_DEFERRED.md`](PHASE_A_DEFERRED.md).
+> **Reading order:** для актуального корпуса — [`README.md`](README.md) и [`00-overview.md`](00-overview.md). Этот файл — для исторической справки и chain-of-evidence.
 >
-> **Статус:** `Draft` — обсуждается. Никаких шаблонов, никакой реорганизации существующих файлов в этой фазе.
+> ---
+>
+> **Original (Phase 0) header:**
+>
+> **Цель документа:** зафиксировать архитектуру (каркас) будущего стандарта работы над проектом и над документацией. Это не сам стандарт — это **карта местности**, на основе которой в Фазе A вырастает полноценный методологический корпус (`docs/methodology/` с шаблонами), а в Фазе B — переносимый starter-kit для других проектов.
+>
+> **Статус (исходный):** `Draft` — обсуждается. Никаких шаблонов, никакой реорганизации существующих файлов в этой фазе. **Обновлено:** Phase A завершена 2026-05-06; см. [`09-evolution-and-versioning.md`](09-evolution-and-versioning.md) §6 changelog.
 >
 > **Источник материала:** существующие артефакты репозитория `TG_parser` (см. §0.4). Каркас — это нормализация того, что **уже** де-факто используется, плюс best practices из внешнего мира (Diátaxis, MADR, ARC42, C4, Conventional Commits, RACI, Karpathy-like Living-KB).
 
