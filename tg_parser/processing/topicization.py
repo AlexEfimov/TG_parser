@@ -25,6 +25,7 @@ from tg_parser.domain.models import (
     TopicBundle,
     TopicCard,
     TopicType,
+    bundle_item_sort_key,
 )
 from tg_parser.processing.llm.errors import AnthropicBillingError, LLMCallTimeoutError
 from tg_parser.processing.pipeline import (
@@ -1950,13 +1951,7 @@ class TopicizationPipelineImpl(TopicizationPipeline):
                 unique_items.append(item)
 
         # Детерминированная сортировка (TR-63)
-        unique_items.sort(
-            key=lambda item: (
-                0 if item.role == BundleItemRole.ANCHOR else 1,
-                -(item.score if item.score else 0.0),
-                item.source_ref,
-            )
-        )
+        unique_items.sort(key=bundle_item_sort_key)
 
         metadata = {
             "topicization_run_id": topic_card.metadata.get("topicization_run_id")

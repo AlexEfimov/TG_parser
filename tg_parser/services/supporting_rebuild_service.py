@@ -69,6 +69,7 @@ from tg_parser.domain.models import (
     MessageType,
     TopicBundle,
     TopicCard,
+    bundle_item_sort_key,
 )
 
 REBUILD_TOOL = "rebuild-supporting"
@@ -176,14 +177,6 @@ def _supporting_item(source_ref: str, score: float, justification: str) -> Bundl
 
 def _label(prefix: str, hits: set[str]) -> str:
     return f"{prefix}: {', '.join(sorted(hits)[:5])}" if hits else prefix
-
-
-def _tr63_key(item: BundleItem):
-    return (
-        0 if item.role == BundleItemRole.ANCHOR else 1,
-        -(item.score if item.score else 0.0),
-        item.source_ref,
-    )
 
 
 def _median(values: Sequence[float]) -> float:
@@ -342,7 +335,7 @@ def rebuild_channel_bundles(
     new_bundles: list[TopicBundle] = []
     for card in rebuilt_cards:
         built = formula[card.id]
-        items = sorted(items_by_topic[card.id].values(), key=_tr63_key)
+        items = sorted(items_by_topic[card.id].values(), key=bundle_item_sort_key)
         old = old_by_topic.get(card.id)
         md = dict(built.metadata or {})
         old_md = (old.metadata or {}) if old else {}

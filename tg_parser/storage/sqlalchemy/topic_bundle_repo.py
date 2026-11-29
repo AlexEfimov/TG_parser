@@ -14,7 +14,13 @@ from tg_parser.domain.json_utils import (
     stable_json_dumps,
     stable_json_loads,
 )
-from tg_parser.domain.models import BundleItem, BundleItemRole, MessageType, TopicBundle
+from tg_parser.domain.models import (
+    BundleItem,
+    BundleItemRole,
+    MessageType,
+    TopicBundle,
+    bundle_item_sort_key,
+)
 from tg_parser.storage.ports import TopicBundleRepo
 
 
@@ -221,13 +227,7 @@ class SATopicBundleRepo(TopicBundleRepo):
             return bundle
 
         all_items = list(bundle.items) + added
-        all_items.sort(
-            key=lambda item: (
-                0 if item.role == BundleItemRole.ANCHOR else 1,
-                -(item.score if item.score else 0.0),
-                item.source_ref,
-            )
-        )
+        all_items.sort(key=bundle_item_sort_key)
 
         updated_bundle = TopicBundle(
             topic_id=bundle.topic_id,
