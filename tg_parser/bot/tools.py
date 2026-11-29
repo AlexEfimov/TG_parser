@@ -371,8 +371,9 @@ TOOL_DECLARATIONS: list[dict[str, Any]] = [
     {
         "name": "get_topic_details",
         "description": (
-            "Get full details of a specific topic: scope, anchors, related topics, "
-            "and bundle items. Use after list_topics to explore a topic in depth."
+            "Get full details of a specific topic: summary, scope, sources, tags, "
+            "related topics and the number of bundle items. Use after list_topics "
+            "to explore a topic in depth."
         ),
         "parameters": {
             "type": "OBJECT",
@@ -2240,7 +2241,9 @@ async def _exec_get_topic_details(
                 return {"error": f"No access to topic: {topic_id}"}
 
         bundle = await topic_bundle_repo.get_by_topic_id(topic_id)
-        items = [item.model_dump(mode="json") for item in bundle.items] if bundle else None
+        # BUG-109 (a) / R19: the bot returns only the count — no need to
+        # serialize every item.
+        items_count = len(bundle.items) if bundle else 0
 
         related_topics = list(card.related_topics) if card.related_topics else []
         try:
@@ -2264,7 +2267,7 @@ async def _exec_get_topic_details(
             "sources": card.sources,
             "tags": card.tags,
             "related_topics": related_topics or None,
-            "items_count": len(items) if items else 0,
+            "items_count": items_count,
         }
 
 

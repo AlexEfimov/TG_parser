@@ -239,8 +239,12 @@ class TestGetTopicBundle:
     """GET /api/v1/topics/{topic_id}/bundle"""
 
     async def test_get_bundle_success(self, client):
+        # BUG-109 (a) / R19: a bundle without a card is 404, so seed the card.
         bundle = _make_bundle()
-        ctx = _mock_processing_repos(bundles={bundle.topic_id: bundle})
+        ctx = _mock_processing_repos(
+            topic_cards=[_make_topic_card(bundle.topic_id)],
+            bundles={bundle.topic_id: bundle},
+        )
         with patch(PATCH_TARGET, ctx):
             resp = await client.get(f"/api/v1/topics/{bundle.topic_id}/bundle")
 
@@ -250,6 +254,7 @@ class TestGetTopicBundle:
         assert data["total_items"] == 2
         assert data["items"][0]["role"] == "anchor"
         assert data["items"][1]["role"] == "supporting"
+        assert data["has_more"] is False
 
     async def test_get_bundle_not_found(self, client):
         ctx = _mock_processing_repos()

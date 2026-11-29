@@ -20,7 +20,15 @@ from tg_parser.api.auth import resolve_current_user
 from tg_parser.api.main import create_app
 from tg_parser.auth.models import CurrentUser
 from tg_parser.auth.ownership import PermissionDenied
-from tg_parser.domain.models import Anchor, MessageType, TopicCard, TopicType
+from tg_parser.domain.models import (
+    Anchor,
+    BundleItem,
+    BundleItemRole,
+    MessageType,
+    TopicBundle,
+    TopicCard,
+    TopicType,
+)
 from tg_parser.storage.ports import Job, JobStatus, JobType
 
 OWN = "own_channel"
@@ -68,7 +76,7 @@ def _card(channel_id: str, topic_id: str, title: str) -> TopicCard:
     )
 
 
-def _processing_repos(card: TopicCard | None = None, doc=None):
+def _processing_repos(card: TopicCard | None = None, doc=None, bundle: TopicBundle | None = None):
     topic_card_repo = AsyncMock()
     topic_card_repo.list_by_channel.return_value = [card] if card else []
     topic_card_repo.list_by_channels.return_value = [card] if card else []
@@ -77,7 +85,7 @@ def _processing_repos(card: TopicCard | None = None, doc=None):
     topic_bundle_repo = AsyncMock()
     topic_bundle_repo.list_by_channel.return_value = []
     topic_bundle_repo.list_all.return_value = []
-    topic_bundle_repo.get_by_topic_id.return_value = None
+    topic_bundle_repo.get_by_topic_id.return_value = bundle
     proc_repo = AsyncMock()
     proc_repo.get_by_source_ref.return_value = doc
 
@@ -292,6 +300,39 @@ class TestTopicIdExplicitForeign:
         assert isinstance(result, str)
         assert "No access" in result
         assert "not found" not in result.lower()
+
+    async def test_http_bundle_without_card_is_404(self):
+        """BUG-109 (a) / R19: a bundle with no card was served without any
+        access check (RBAC ran only when the card existed). Now 404 for all."""
+        orphan = TopicBundle(
+            topic_id=FOREIGN_TOPIC,
+            items=[
+                BundleItem(
+                    channel_id=FOREIGN,
+                    message_id="1",
+                    message_type=MessageType.POST,
+                    source_ref=FOREIGN_REF,
+                    role=BundleItemRole.ANCHOR,
+                    justification="secret justification",
+                )
+            ],
+            updated_at=NOW,
+        )
+        app = create_app()
+        app.dependency_overrides[resolve_current_user] = lambda: _user()
+        try:
+            transport = ASGITransport(app=app)
+            async with AsyncClient(transport=transport, base_url="http://test") as client:
+                with patch(
+                    "tg_parser.services.db_context.processing_repos",
+                    _processing_repos(None, bundle=orphan),
+                ):
+                    resp = await client.get(f"/api/v1/topics/{FOREIGN_TOPIC}/bundle")
+        finally:
+            app.dependency_overrides.clear()
+        assert resp.status_code == 404
+        assert "items" not in resp.json()
+        assert "secret" not in resp.text
 
     async def test_bot_get_topic_details_no_access(self):
         with patch(

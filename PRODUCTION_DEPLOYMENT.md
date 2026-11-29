@@ -472,7 +472,7 @@ Add to `.cursor/mcp.json` in your project:
 | `search_knowledge_base` | Semantic search across the knowledge base |
 | `ask_question` | RAG Q&A with source citations |
 | `list_topics` | Browse topic catalog |
-| `get_topic_details` | Full topic card with bundle items |
+| `get_topic_details` | Full topic card with bundle items in pages (25 by default, max 50) |
 | `list_channels` | Connected channels with statistics |
 | `get_document` | Full document content |
 | `add_channel` | Connect a new Telegram channel |

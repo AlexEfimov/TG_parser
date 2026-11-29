@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### BUG-109 (a) / R19: элементы темы отдаются порциями (2026-11-28)
+
+**Что было.** `get_topic_details` (MCP), ресурс `tgparser://topics/{topic_id}` и HTTP `GET /api/v1/topics/{id}/bundle` отдавали бандл темы целиком. Ответ по самой широкой теме прода (`mediamedics:post:14072`, 1 059–1 067 элементов) — 289 864 символа, MCP-клиент Claude Code его не принимал.
+
+**Что стало.** Элементы идут порциями: `offset` / `limit`, по умолчанию 25, граница 50 (константы `TOPIC_ITEMS_DEFAULT_LIMIT` / `TOPIC_ITEMS_MAX_LIMIT` в [`utils/pagination.py`](tg_parser/utils/pagination.py)). Порядок при выдаче — ключ TR-63 (якоря, score по убыванию, `source_ref`), теперь один helper `bundle_item_sort_key` на выдачу и на три пути записи. В ответе MCP новые поля `items_count` (полное число), `has_more`, `offset`, `limit`, `pagination_pending` (повторить его `args`); бандла нет — `items=null`, за пределом — `[]`; `limit` больше 50 урезается. Ресурс отдаёт первую порцию с признаком продолжения. Бот больше не сериализует элементы ради их числа. Q4 R3 не пересмотрен: `workspace_id` не меняет ни набор, ни `items_count`. Замер на новом коде, худший случай: 29 240 символов по умолчанию, 39 288 при `limit=50` — ниже порога Claude Code в 50 000.
+
+**Совместимость.**
+- MCP: у `get_topic_details` сменились `inputSchema` и `outputSchema` (аддитивно). Клиентам, которые кэшируют список инструментов (например, коннектор ChatGPT), может понадобиться обновить его, чтобы увидеть `offset` / `limit`.
+- **HTTP, ломающее:** `/bundle` без параметров отдаёт 25 элементов, а не все; `total_items` по-прежнему полное число, добавлены `has_more`, `offset`, `limit`; `limit` больше 50 или меньше 1 и `offset` меньше 0 — 422; бандл без карточки темы — 404 для всех (раньше отдавался без проверки доступа).
+
+Решения владельца и замер — [BUG-109](docs/notes/BUG_LOG.md), строка «R19: замер и решения (a)»; тесты — [`tests/test_bug109a_topic_items_pagination.py`](tests/test_bug109a_topic_items_pagination.py), строки матриц BUG-100 и BUG-107.
+
 ### BUG-097 (a) / R10: дедупликация перестала считаться отказом (2026-08-13)
 
 **У дубликата теперь свой исход.** `_batch_post_llm_dedup` в [`pipeline.py`](tg_parser/processing/pipeline.py) считает документы, которые прошли обработку и были отброшены post-LLM дедупом (`dedup_db_duplicate` / `dedup_within_batch_duplicate`); `deduplicated_count` выносит это в `process_stats`, и `failed_count` считается как `total − processed − skipped − deduplicated`. Счётчик встал рядом с двумя прецедентами той же переклассификации — `_batch_cooldown_skipped` (BUG-067 B2b) и `_batch_pre_llm_deferred` (S3 O-2), — но **не** переехал в их ведро: те документы до обработки не доходили, а дубликат обработку прошёл, и «skipped» для него был бы ложью другого рода. До этого он попадал в `failed` по остаточному принципу: не `processed`, не `skipped` — значит арифметически отказ, хотя так его никто не называл.
