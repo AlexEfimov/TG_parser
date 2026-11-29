@@ -323,6 +323,21 @@ class BundleItem(BaseModel):
     justification: str | None = Field(None, description="Объяснение, почему материал включён")
 
 
+def bundle_item_sort_key(item: BundleItem) -> tuple[int, float, str]:
+    """Детерминированный порядок элементов подборки (TR-63).
+
+    ``role == anchor`` первыми, затем ``score`` по убыванию (``None`` = 0),
+    затем ``source_ref`` — тай-брейк для равных score, без него страницы
+    выдачи нестабильны. Единый ключ для путей записи (topicization,
+    ``add_items``, rebuild-supporting) и для выдачи порциями (BUG-109 a / R19).
+    """
+    return (
+        0 if item.role == BundleItemRole.ANCHOR else 1,
+        -(item.score if item.score else 0.0),
+        item.source_ref,
+    )
+
+
 class TopicAssignment(BaseModel):
     """
     Result of assigning a document to an existing topic (Phase 1 incremental topicization).

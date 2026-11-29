@@ -31,10 +31,13 @@ from tg_parser.auth.resolvers import clear_cache, resolve_user_by_auth
 from tg_parser.domain.ids import make_processed_document_id, make_source_ref
 from tg_parser.domain.models import (
     Anchor,
+    BundleItem,
+    BundleItemRole,
     DigestSubscription,
     MessageType,
     NotifyMode,
     ProcessedDocument,
+    TopicBundle,
     TopicCard,
     TopicLink,
     TopicType,
@@ -45,6 +48,7 @@ from tg_parser.storage.ports import Source
 from tg_parser.storage.sqlalchemy.embedding_repo import SAEmbeddingRepo
 from tg_parser.storage.sqlalchemy.ingestion_state_repo import SAIngestionStateRepo
 from tg_parser.storage.sqlalchemy.processed_document_repo import SAProcessedDocumentRepo
+from tg_parser.storage.sqlalchemy.topic_bundle_repo import SATopicBundleRepo
 from tg_parser.storage.sqlalchemy.topic_card_repo import SATopicCardRepo
 from tg_parser.storage.sqlalchemy.topic_link_repo import SATopicLinkRepo
 from tg_parser.storage.sqlalchemy.user_repo import SAUserRepo
@@ -180,6 +184,25 @@ async def world(test_db):
             await embeddings.save(
                 card.id, VEC, "test", entry_type="topic", topic_id=card.id, channel_ids=[channel_id]
             )
+        # BUG-109 (a) / R19: a bundle behind the dead topic, so the HTTP
+        # ``/bundle`` row below exercises the RBAC path (the card exists).
+        await SATopicBundleRepo(psession).upsert(
+            TopicBundle(
+                topic_id=DEAD_TOPIC,
+                items=[
+                    BundleItem(
+                        channel_id=DEAD,
+                        message_id="1",
+                        message_type=MessageType.POST,
+                        source_ref=DEAD_REF,
+                        role=BundleItemRole.ANCHOR,
+                        score=1.0,
+                        justification=f"anchor {MARK}",
+                    )
+                ],
+                updated_at=NOW,
+            )
+        )
         await SATopicLinkRepo(psession).upsert(
             TopicLink(
                 topic_id_a=LIVE_TOPIC,
@@ -530,6 +553,7 @@ class TestHttpSurfaces:
                 topics = await c.get("/api/v1/topics")
                 topics_dead = await c.get(f"/api/v1/topics?channel_id={DEAD}")
                 topic = await c.get(f"/api/v1/topics/{DEAD_TOPIC}")
+                bundle = await c.get(f"/api/v1/topics/{DEAD_TOPIC}/bundle")
                 document = await c.get(f"/api/v1/documents?source_ref={DEAD_REF}")
                 stats = await c.get(f"/api/v1/channels/{DEAD}/stats")
                 channels = await c.get("/api/v1/channels")
@@ -543,7 +567,7 @@ class TestHttpSurfaces:
         assert topics.status_code == 200
         assert LIVE_TOPIC in assert_no_dead(topics.text)
         assert_no_dead(topics_dead.text)
-        for response in (topic, document, stats):
+        for response in (topic, bundle, document, stats):
             assert response.status_code in (403, 404), response.text
             assert MARK not in response.text
         assert DEAD not in channels.text

@@ -938,8 +938,9 @@ tg-parser workspace list-all [--owner-id <user_id>]   # admin-only
 **Семантика workspace_id (Q4 R3 / Q4 R2):**
 
 - **`get_topic_details` / `get_document`** — `workspace_id` используется
-  только как 404-guard на сам workspace; **bundle items возвращаются в
-  full** независимо от workspace scope. Workspace = scope-narrowing для
+  только как 404-guard на сам workspace; **доступны все bundle items
+  (порциями, BUG-109 a)** независимо от workspace scope: `workspace_id`
+  не меняет ни набор элементов, ни `items_count`. Workspace = scope-narrowing для
   list/search, не access-control для get-details (Q4 R3).
 - **Перенос канала между workspaces** = `remove_workspace_source(from_ws, ch)`
   **+** `add_workspace_source(to_ws, ch)`. Это **не атомарно** (O-1
@@ -1025,6 +1026,14 @@ tg-parser topic versions topic:tg:channel_123:post:987 --limit 5
 (ownership: видим, если пользователь имеет доступ хотя бы к одному из
 `topic.sources`). `get_topic_details` теперь возвращает три новых поля:
 `summary_version`, `last_summarized_at`, `new_items_since_last_summary`.
+
+**Элементы темы — порциями (BUG-109 a / R19).** `get_topic_details` отдаёт
+элементы бандла порциями: `offset` / `limit` (по умолчанию 25, больше 50 —
+урезается до 50), порядок — якоря, затем score по убыванию, затем
+`source_ref`. `items_count` — полное число элементов; при `has_more`
+следующая порция — повторный вызов с `pagination_pending.args`. HTTP
+`GET /api/v1/topics/{id}/bundle` устроен так же, но `limit` больше 50 даёт
+422, а бандл без карточки темы — 404.
 
 ### Ручной триггер
 

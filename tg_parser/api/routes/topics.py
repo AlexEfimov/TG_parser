@@ -11,6 +11,11 @@ from pydantic import BaseModel
 from tg_parser.api.auth import resolve_current_user
 from tg_parser.auth.models import CurrentUser
 from tg_parser.utils.channel_id import normalize_channel_id
+from tg_parser.utils.pagination import (
+    TOPIC_ITEMS_DEFAULT_LIMIT,
+    TOPIC_ITEMS_MAX_LIMIT,
+    page_bundle_items,
+)
 
 router = APIRouter(prefix="/api/v1", tags=["Topics"])
 logger = structlog.get_logger(__name__)
@@ -65,9 +70,18 @@ class BundleItemInfo(BaseModel):
 
 
 class TopicBundleResponse(BaseModel):
+    """One page of a topic bundle (BUG-109 (a) / R19).
+
+    ``items`` — the page in TR-63 order; ``total_items`` — the full bundle
+    size; ``has_more`` — whether ``offset + limit`` stops short of it.
+    """
+
     topic_id: str
     items: list[BundleItemInfo]
     total_items: int
+    has_more: bool = False
+    offset: int = 0
+    limit: int = TOPIC_ITEMS_DEFAULT_LIMIT
     updated_at: datetime
     time_range: dict | None = None
 
@@ -126,20 +140,38 @@ async def list_topics(
 
 
 @router.get("/topics/{topic_id:path}/bundle", response_model=TopicBundleResponse)
-async def get_topic_bundle(topic_id: str, user: CurrentUser = Depends(resolve_current_user)):
-    """Get bundle items (materials) for a topic."""
+async def get_topic_bundle(
+    topic_id: str,
+    offset: int = Query(0, ge=0),
+    limit: int = Query(TOPIC_ITEMS_DEFAULT_LIMIT, ge=1, le=TOPIC_ITEMS_MAX_LIMIT),
+    user: CurrentUser = Depends(resolve_current_user),
+):
+    """Get one page of bundle items (materials) for a topic.
+
+    BUG-109 (a) / R19: items come in pages (default 25, max 50; above the max
+    is 422), anchors first, then score descending, then ``source_ref``.
+    A bundle without a topic card is 404 for every caller, like
+    ``GET /topics/{id}`` — access is checked against the card's sources, so
+    without a card there is nothing to check it against.
+    """
     from tg_parser.services.db_context import processing_repos
 
-    logger.info("topic_bundle", topic_id=topic_id)
+    logger.info("topic_bundle", topic_id=topic_id, offset=offset, limit=limit)
 
     async with processing_repos() as (_proc_repo, topic_card_repo, topic_bundle_repo, _db):
         card = await topic_card_repo.get_by_id(topic_id)
-        if card is not None and user.allowed_channel_ids is not None:
+        if card is None:
+            raise HTTPException(status_code=404, detail=f"Topic not found: {topic_id}")
+        if user.allowed_channel_ids is not None:
             if not any(s in user.allowed_channel_ids for s in card.sources):
                 raise HTTPException(status_code=403, detail=f"No access to topic: {topic_id}")
         bundle = await topic_bundle_repo.get_by_topic_id(topic_id)
         if bundle is None:
             raise HTTPException(status_code=404, detail=f"Bundle not found for topic: {topic_id}")
+
+        page, total, has_more, eff_offset, eff_limit = page_bundle_items(
+            bundle.items, offset=offset, limit=limit
+        )
 
         time_range_dict = None
         if bundle.time_range:
@@ -158,9 +190,12 @@ async def get_topic_bundle(topic_id: str, user: CurrentUser = Depends(resolve_cu
                     message_type=item.message_type.value,
                     role=item.role.value,
                 )
-                for item in bundle.items
+                for item in page
             ],
-            total_items=len(bundle.items),
+            total_items=total,
+            has_more=has_more,
+            offset=eff_offset,
+            limit=eff_limit,
             updated_at=bundle.updated_at,
             time_range=time_range_dict,
         )

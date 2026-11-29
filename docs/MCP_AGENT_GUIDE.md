@@ -32,7 +32,7 @@ Auth: Bearer <MCP_AUTH_TOKEN>
 | Tool | Auth | Description |
 |------|------|-------------|
 | `list_topics` | any | Paginated topic list (offset/limit) |
-| `get_topic_details` | any | Full topic card with anchors and items |
+| `get_topic_details` | any | Full topic card with anchors and bundle items in pages (25 by default, max 50) |
 | `get_topic_versions` | any | F5-C audit trail of past topic summaries |
 | `get_topic_history_diff` | any | F5-C diff between two topic-summary versions |
 | `force_resummarize` | admin | F5-C manual re-summarize (bypasses N-threshold) |
@@ -125,7 +125,7 @@ Workspaces are thematic collections of the caller's channels — a scope-narrowi
 
 > **Q4 R2 — non-atomic move.** Moving a channel between workspaces is the documented pair `remove_workspace_source(from_ws, ch)` + `add_workspace_source(to_ws, ch)`. The two calls are **not atomic** (O-1 deferred per `PARITY_DECISION_TRACKING.md § 3`); concurrent reads during the gap window may see the channel only through the null-workspace scope.
 
-> **Q4 R3 — full-bundle in get-details.** `get_topic_details(topic_id, workspace_id=...)` and `get_document(source_ref, workspace_id=...)` return the full bundle / document regardless of workspace scope. `workspace_id` is used only as a 404-guard on the workspace itself; workspaces narrow list/search results, not access-control on get-details.
+> **Q4 R3 — full-bundle in get-details.** `get_topic_details(topic_id, workspace_id=...)` and `get_document(source_ref, workspace_id=...)` expose the full bundle (all items, in pages — BUG-109 a) / the full document regardless of workspace scope. `workspace_id` is used only as a 404-guard on the workspace itself; workspaces narrow list/search results, not access-control on get-details.
 
 ### Prompt Management
 
@@ -226,16 +226,25 @@ Returns: TopicListResult
 ```
 Parameters:
   topic_id: str                 # Topic ID from list_topics
-  workspace_id: str | null = None  # F4-B: optional 404-guard; bundle returned in full
-                                   # (Q4 R3: workspace narrows list/search, NOT access-control
-                                   # on get-details). Unknown / foreign workspace_id → 404-like
-                                   # 'not found' message.
+  workspace_id: str | null = None  # F4-B: optional 404-guard; does not change the item set
+                                   # or items_count (Q4 R3: workspace narrows list/search,
+                                   # NOT access-control on get-details). Unknown / foreign
+                                   # workspace_id → 404-like 'not found' message.
+  offset: int = 0               # First bundle item of the page
+  limit: int = 25               # Page size; values above 50 are clamped to 50
 
 Returns: TopicDetail
-  id, title, type, summary, scope_in, scope_out, anchors, sources, tags, related_topics, items
+  id, title, type, summary, scope_in, scope_out, anchors, sources, tags, related_topics,
+  items,                        # one page of bundle items; null when the topic has no bundle,
+                                # [] when offset is past the end
+  items_count,                  # total items in the bundle
+  has_more, offset, limit,      # effective page bounds
+  pagination_pending            # set only when has_more: re-call with its `args` verbatim
 ```
 
-> **Q4 R3 — full-bundle.** The bundle items are returned in full regardless of `workspace_id`; workspaces narrow list/search results, not access-control on get-details. Use `workspace_id` here only as a guard against accessing a foreign / unknown workspace (returns "Topic not found" instead of leaking existence).
+> **Paging (BUG-109 a / R19).** Items are ordered anchors first, then by score descending, then by `source_ref`, so pages never overlap. A wide topic can hold 1 000+ items; the whole bundle no longer fits one tool result (Claude Code moves results above 50 000 characters to a file). The resource `tgparser://topics/{topic_id}` returns the first page with `items_count`, `has_more` and `pagination_pending`; the rest comes from this tool.
+
+> **Q4 R3 — full-bundle.** All bundle items are available (in pages) regardless of `workspace_id`; workspaces narrow list/search results, not access-control on get-details. Use `workspace_id` here only as a guard against accessing a foreign / unknown workspace (returns "Topic not found" instead of leaking existence).
 
 ### `get_topic_versions`
 
@@ -1175,7 +1184,7 @@ Notes:
 - `workspace_id` on read-tools is an opt-in narrowing overlay; omitting
   it or passing `null` preserves F4-A behavior bit-for-bit.
 - `get_topic_details` / `get_document` return their full payload
-  regardless of `workspace_id` — Q4 R3 makes the workspace param a
+  (bundle items in pages, BUG-109 a) regardless of `workspace_id` — Q4 R3 makes the workspace param a
   404-guard on the workspace itself, not an access-control filter on
   the bundle.
 - Unknown / foreign `workspace_id` is treated as 404-like (empty
@@ -1224,7 +1233,7 @@ Channel-scoped tools enforce ownership: non-admin users can only access channels
 | `POST` | `/api/v1/ask` | any | RAG Q&A |
 | `GET` | `/api/v1/topics` | any | List topics (pagination, filters) |
 | `GET` | `/api/v1/topics/{topic_id}` | any | Topic details |
-| `GET` | `/api/v1/topics/{topic_id}/bundle` | any | Topic bundle |
+| `GET` | `/api/v1/topics/{topic_id}/bundle` | any | Topic bundle, one page: `offset` (≥0), `limit` (1..50, default 25; above 50 → 422); `total_items`, `has_more`; no topic card → 404 |
 | `GET` | `/api/v1/channels` | any | List channels |
 | `GET` | `/api/v1/channels/{channel_id}/stats` | owner/admin | Channel stats |
 | `GET` | `/api/v1/documents` | any | Document by `source_ref` query param |

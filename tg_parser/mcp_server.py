@@ -43,8 +43,10 @@ from tg_parser.utils.channel_id import (
     validate_channel_username,
 )
 from tg_parser.utils.pagination import (
+    TOPIC_ITEMS_DEFAULT_LIMIT,
     build_pagination_pending,
     clamp_page_bounds,
+    page_bundle_items,
     paginate_items,
 )
 
@@ -62,6 +64,13 @@ _PROJECT_ROOT = Path(__file__).resolve().parent.parent
 # ``ChannelListResult`` wrapper carries both ``pagination_pending`` and the
 # coverage ``degraded`` sidecar. ``get_cross_channel_stats`` stays excluded
 # for the same reason the bot excludes it (analytics shape, not a flat list).
+#
+# ``get_topic_details`` is excluded too (BUG-109 (a) / R19, owner decision
+# 2026-11-28): it pages bundle items but its shape is "topic card + one page
+# of items" — ``items_count`` instead of ``total``, ``items=None`` when there
+# is no bundle — not a flat list, and the bot registry does not carry it. It
+# still builds its hint with the shared ``build_pagination_pending``; its own
+# tests live in ``tests/test_bug109a_topic_items_pagination.py``.
 _PAGINATED_READ_TOOLS: frozenset[str] = frozenset(
     {
         "list_topics",
@@ -718,6 +727,14 @@ class TopicDetail(BaseModel):
     summary_version: int = 1
     last_summarized_at: str | None = None
     new_items_since_last_summary: int = 0
+    # BUG-109 (a) / R19: ``items`` is one page (TR-63 order) of the bundle.
+    # ``items_count`` is the full bundle size; ``pagination_pending`` is set
+    # only when ``has_more`` (replay its ``args`` for the next page).
+    items_count: int = 0
+    has_more: bool = False
+    offset: int = 0
+    limit: int = TOPIC_ITEMS_DEFAULT_LIMIT
+    pagination_pending: dict[str, Any] | None = None
 
 
 class ChannelSummary(BaseModel):
@@ -1476,18 +1493,32 @@ async def list_topics(
 async def get_topic_details(
     topic_id: str,
     workspace_id: str | None = None,
+    offset: int = 0,
+    limit: int = TOPIC_ITEMS_DEFAULT_LIMIT,
     ctx: Context | None = None,
 ) -> TopicDetail | str:
-    """Get full details of a topic: scope, anchors, related topics, and bundle items.
-    Use this after list_topics to dive deeper into a specific topic.
+    """Get full details of a topic: scope, anchors, related topics, and its
+    bundle items in pages. Use this after list_topics to dive deeper into a
+    specific topic.
+
+    Bundle items come in pages of ``limit`` (default 25, max 50 — a larger
+    value is clamped to 50), ordered anchors first, then by score descending,
+    then by source_ref. ``items_count`` is the total number of items in the
+    bundle. When ``has_more`` is true, ``pagination_pending.args`` holds the
+    exact arguments for the next page — call get_topic_details again with
+    them. ``items`` is null when the topic has no bundle (``items_count`` 0);
+    an ``offset`` past the end returns an empty list.
 
     Args:
         topic_id: The topic ID (e.g. 'topic:tg:channel:post:123').
-        workspace_id: Optional F4-B workspace UUID. Per Q4 R3 the bundle
-            is returned in full regardless of workspace scope (workspaces
-            narrow list/search, not access-control on get-details). Unknown
-            / foreign workspace_id is treated as 404 (returns a 'not found'
-            message, never leaks existence)."""
+        workspace_id: Optional F4-B workspace UUID. Per Q4 R3 all bundle
+            items are available (in pages) regardless of workspace scope:
+            workspace_id changes neither the set of items nor items_count
+            (workspaces narrow list/search, not access-control on
+            get-details). Unknown / foreign workspace_id is treated as 404
+            (returns a 'not found' message, never leaks existence).
+        offset: Index of the first bundle item in the page (default 0).
+        limit: Page size for bundle items (default 25, max 50)."""
     from tg_parser.auth.ownership import WorkspaceNotFound
     from tg_parser.services.db_context import processing_repos
     from tg_parser.services.topic_linking_service import get_related_topics_for
@@ -1510,7 +1541,29 @@ async def get_topic_details(
                 return f"No access to topic: {topic_id}"
 
         bundle = await topic_bundle_repo.get_by_topic_id(topic_id)
-        items = [item.model_dump(mode="json") for item in bundle.items] if bundle else None
+        # BUG-109 (a) / R19: one page in TR-63 order, never the whole bundle.
+        # No bundle -> items=None, items_count=0, no hint; the effective
+        # offset / limit are still clamped the same way.
+        page, items_count, has_more, eff_offset, eff_limit = page_bundle_items(
+            bundle.items if bundle is not None else [], offset=offset, limit=limit
+        )
+        items: list[dict[str, Any]] | None = None
+        pagination_pending: dict[str, Any] | None = None
+        if bundle is not None:
+            items = [item.model_dump(mode="json") for item in page]
+            if has_more:
+                pagination_pending = build_pagination_pending(
+                    "get_topic_details",
+                    {
+                        "topic_id": topic_id,
+                        "workspace_id": workspace_id,
+                        "offset": eff_offset,
+                        "limit": eff_limit,
+                    },
+                    total=items_count,
+                    offset=eff_offset,
+                    limit=eff_limit,
+                )
 
         related_topics = list(card.related_topics) if card.related_topics else []
         try:
@@ -1543,6 +1596,11 @@ async def get_topic_details(
                 card.last_summarized_at.isoformat() if card.last_summarized_at else None
             ),
             new_items_since_last_summary=card.new_items_since_last_summary,
+            items_count=items_count,
+            has_more=has_more,
+            offset=eff_offset,
+            limit=eff_limit,
+            pagination_pending=pagination_pending,
         )
 
 
@@ -4697,7 +4755,14 @@ async def resource_channel_topics(channel_id: str) -> str:
 
 @mcp.resource("tgparser://topics/{topic_id}")
 async def resource_topic(topic_id: str) -> str:
-    """Topic card details."""
+    """Topic card details with the first page of bundle items.
+
+    BUG-109 (a) / R19: the resource takes no paging arguments, so it returns
+    the first page (default size) plus ``items_count``, ``has_more`` and
+    ``pagination_pending``. The remaining items come from the
+    ``get_topic_details`` tool with the ``offset`` / ``limit`` from
+    ``pagination_pending.args``.
+    """
     detail = await get_topic_details(topic_id)
     if isinstance(detail, str):
         return json.dumps({"error": detail})

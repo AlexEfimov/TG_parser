@@ -432,7 +432,7 @@ python -m tg_parser.cli api --reload
 - `POST /api/v1/ask` — RAG Q&A
 - `GET /api/v1/topics` — список тем (пагинация, фильтры)
 - `GET /api/v1/topics/{topic_id}` — детали темы
-- `GET /api/v1/topics/{topic_id}/bundle` — bundle темы
+- `GET /api/v1/topics/{topic_id}/bundle` — bundle темы порциями (`offset`, `limit` 1..50, по умолчанию 25)
 - `GET /api/v1/channels` — список каналов
 - `GET /api/v1/channels/{channel_id}/stats` — статистика канала (owner/admin)
 - `GET /api/v1/documents?source_ref=...` — документ по source_ref
