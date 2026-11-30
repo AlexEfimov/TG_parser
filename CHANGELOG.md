@@ -19,6 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Решения владельца и замер — [BUG-109](docs/notes/BUG_LOG.md), строка «R19: замер и решения (a)»; тесты — [`tests/test_bug109a_topic_items_pagination.py`](tests/test_bug109a_topic_items_pagination.py), строки матриц BUG-100 и BUG-107.
 
+**Деплой 2026-11-29** ([PR #463](https://github.com/AlexEfimov/TG_parser/pull/463), образ `5f8397b6f0fb`): `mediamedics:post:14072` открывается через прод-MCP порциями — протокол [`BUG109A_R19_DEPLOY.md`](docs/runbooks/BUG109A_R19_DEPLOY.md).
+
 ### BUG-097 (a) / R10: дедупликация перестала считаться отказом (2026-08-13)
 
 **У дубликата теперь свой исход.** `_batch_post_llm_dedup` в [`pipeline.py`](tg_parser/processing/pipeline.py) считает документы, которые прошли обработку и были отброшены post-LLM дедупом (`dedup_db_duplicate` / `dedup_within_batch_duplicate`); `deduplicated_count` выносит это в `process_stats`, и `failed_count` считается как `total − processed − skipped − deduplicated`. Счётчик встал рядом с двумя прецедентами той же переклассификации — `_batch_cooldown_skipped` (BUG-067 B2b) и `_batch_pre_llm_deferred` (S3 O-2), — но **не** переехал в их ведро: те документы до обработки не доходили, а дубликат обработку прошёл, и «skipped» для него был бы ложью другого рода. До этого он попадал в `failed` по остаточному принципу: не `processed`, не `skipped` — значит арифметически отказ, хотя так его никто не называл.

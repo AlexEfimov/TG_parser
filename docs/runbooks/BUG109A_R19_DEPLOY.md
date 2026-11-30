@@ -1,6 +1,6 @@
 # Runbook — BUG-109 (a): элементы темы порциями (R19)
 
-**Создан:** 2026-11-28 (сессия R19). **Статус: ЧЕРНОВИК** — деплой не выполнялся; колонки «Факт» заполняются по ходу деплоя, только по GO владельца.
+**Создан:** 2026-11-28 (сессия R19). **Статус: ВЫПОЛНЕНО** по GO владельца. Деплой — 2026-11-29 21:13Z, merge `492d83b` ([PR #463](https://github.com/AlexEfimov/TG_parser/pull/463)), образ `5f8397b6f0fb` на трёх сервисах. Проверка через прод-MCP пройдена, отката не было. BUG-109 (a) закрыт.
 
 **Что деплоим:**
 
@@ -37,9 +37,9 @@
 
 | Проверка | Команда / ожидание | Факт |
 |---|---|---|
-| Прод и `main` | `ssh prod 'cd /home/user/TG_parser && git log --oneline -1'` | |
-| Образы | `docker inspect --format "{{.Name}} {{.Image}} {{.State.StartedAt}}" tg_parser tg_parser_mcp tg_parser_bot` — ожидается `d90debb1ebb9` | |
-| Фаза тика | `docker logs --since 2h tg_parser 2>&1 \| grep -F "Incremental pipeline completed"` | |
+| Прод и `main` | `ssh prod 'cd /home/user/TG_parser && git log --oneline -1'` | `26dd811` (merge PR #459, R16); рабочее дерево на хосте чистое |
+| Образы | `docker inspect --format "{{.Name}} {{.Image}} {{.State.StartedAt}}" tg_parser tg_parser_mcp tg_parser_bot` — ожидается `d90debb1ebb9` | `d90debb1ebb9` у всех трёх, healthy, `StartedAt` 2026-11-26 06:31:48Z |
+| Фаза тика | `docker logs --since 2h tg_parser 2>&1 \| grep -F "Incremental pipeline completed"` | старт ≈ :32:45, конец 19:33:59Z и 20:33:43Z, `failed=0`; окно до 21:32Z |
 
 **Точка отката (запись на хосте — по GO):**
 
@@ -48,7 +48,7 @@ ssh prod 'docker tag tg_parser:latest tg_parser:pre-r19-<дата> && docker ima
 # ожидается d90debb1ebb9 — один тег на три сервиса
 ```
 
-Факт: —
+Факт: тег `tg_parser:pre-r19-2026-11-29` → `d90debb1ebb9` (2026-11-29 ≈21:06Z). Тег оставлен на хосте до следующего деплоя.
 
 ## 2. Деплой (по GO)
 
@@ -62,21 +62,25 @@ ssh prod 'cd /home/user/TG_parser && docker compose --profile bot up -d --no-dep
 
 | Шаг | Факт |
 |---|---|
-| `git pull` | |
-| Образ `tg_parser:latest` | |
-| Пересоздание, время | |
-| Новая фаза тика | |
+| `git pull` | `26dd811..492d83b`, fast-forward; из кода — только изменения R19, остальное — документы |
+| Образ `tg_parser:latest` | `5f8397b6f0fb` (сборка ≈21:08Z) |
+| Пересоздание, время | 21:13:22–21:13:24Z, после конца тика 20:33:43Z; `tg_parser`, `tg_parser_mcp`, `tg_parser_bot` — `5f8397b6f0fb`, healthy |
+| Новая фаза тика | ≈ :14 (первый тик закончился 22:14:37Z) |
 
 ## 3. Проверка (чтение)
 
 | Проверка | Ожидание | Факт |
 |---|---|---|
-| Контейнеры | три healthy, образ новый у всех | |
-| Первый тик | `failed=0` | |
-| Прод-MCP `get_topic_details("topic:tg:mediamedics:post:14072")` | ответ принят клиентом; `items_count` полный (1 067 или текущее); в `items` 25, первыми якоря | |
-| Следующая порция по `pagination_pending.args` | не пересекается с первой | |
-| Маленькая тема (`items_count` < 25 по прод-`list_topics`) | все элементы, `has_more=false`, без `pagination_pending` | |
+| Контейнеры | три healthy, образ новый у всех | три healthy на `5f8397b6f0fb`, `RestartCount=0` (снято 2026-11-30 ≈06:20Z); в логах трёх контейнеров за 15 мин после старта нет `error` / `traceback` / `exception` |
+| Первый тик | `failed=0` | 22:14:37Z: `succeeded=18, failed=0, degraded=0`, 59.42 s. Следующие 8 тиков до 06:15Z — тоже `failed=0`, 57–88 s |
+| Прод-MCP `get_topic_details("topic:tg:mediamedics:post:14072")` | ответ принят клиентом; `items_count` полный (1 067 или текущее); в `items` 25, первыми якоря | ответ принят клиентом; `items_count=1070`, в `items` 25: три якоря (0.95 / 0.9 / 0.88), затем supporting по score по убыванию, при равном score — по `source_ref`; `has_more=true`, `pagination_pending.args = {topic_id, workspace_id: null, offset: 25, limit: 25}` |
+| Следующая порция по `pagination_pending.args` | не пересекается с первой | `offset=25` → следующие 25: первая порция кончилась на 0.85 `…:12822`, вторая начинается с 0.85 `…:1827` — продолжение порядка `source_ref`; подсказка → `offset=50` |
+| Маленькая тема (`items_count` < 25 по прод-`list_topics`) | все элементы, `has_more=false`, без `pagination_pending` | `topic:tg:tgnikitin:post:2712` (7 элементов): все 7, якорь первым, `has_more=false`, `pagination_pending=null` |
 | HTTP `/bundle` | на проде не проверяется (API-ключ из `.env` не читаем); покрыт тестами | — |
+
+**Наблюдение — кэш схемы у клиента.** Claude Code держал в кэше старую схему `get_topic_details` без `offset` / `limit`, но вызов с ними прошёл. Клиенту, который проверяет аргументы по кэшированной схеме (например, коннектор ChatGPT), нужно обновить список инструментов — см. `CHANGELOG.md`.
+
+**Размер полного ответа.** По замеру полный ответ (текст плюс `structuredContent`) в худшем случае — 57 034 символа по умолчанию, больше порога 50 000. Ответ по `14072` клиент принял целиком, файлом не сохранял.
 
 ## 4. Откат (по GO)
 
@@ -87,4 +91,4 @@ ssh prod 'docker tag tg_parser:pre-r19-<дата> tg_parser:latest'
 ssh prod 'cd /home/user/TG_parser && docker compose --profile bot up -d --no-deps --force-recreate tg_parser mcp tg_bot'
 ```
 
-Факт: —
+Факт: не понадобился.
