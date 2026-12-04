@@ -629,7 +629,18 @@ class Settings(BaseSettings):
     # Cross-channel topicization (Session 48)
     cross_channel_topicization: bool = Field(
         default=True,
-        description="Enable cross-channel context in incremental topicization and auto-linking",
+        description=(
+            "Phase 3 cross-channel auto-linking in incremental topicization; master "
+            "switch — also required for DISCOVER_CROSS_CHANNEL_CONTEXT"
+        ),
+    )
+    discover_cross_channel_context: bool = Field(
+        default=False,
+        description=(
+            "BUG-108 (b) / R17: include other channels' topics (title + scope) in the "
+            "Phase 2 discover prompt. Off by default — cost scales with the whole "
+            "catalog; effective only when cross_channel_topicization is on."
+        ),
     )
     cross_channel_link_threshold: float = Field(
         default=0.32,

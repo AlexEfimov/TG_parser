@@ -96,6 +96,8 @@ class TestSettings:
         )
         assert s.cross_channel_topicization is True
         assert s.cross_channel_link_threshold == 0.32
+        # BUG-108 (b) / R17: other channels' topics stay out of discover by default.
+        assert s.discover_cross_channel_context is False
 
     def test_cross_channel_override(self):
         from tg_parser.config.settings import Settings
@@ -591,7 +593,11 @@ async def _orchestrator_patches(
 class TestRunIncrementalTopicizationOrchestration:
     """Test the full orchestrator with cross_channel=True/False/None."""
 
-    async def test_cross_channel_true_calls_load_and_linking(self):
+    async def test_cross_channel_true_calls_load_and_linking(self, monkeypatch):
+        from tg_parser.config import settings
+
+        # BUG-108 (b): the discover context is loaded only behind its own knob.
+        monkeypatch.setattr(settings, "discover_cross_channel_context", True)
         processed_repo, topic_card_repo, topic_bundle_repo, doc_refs = _build_orchestrator_mocks()
 
         async with _orchestrator_patches(
@@ -639,6 +645,8 @@ class TestRunIncrementalTopicizationOrchestration:
         ) as mocks:
             with patch("tg_parser.config.settings") as mock_settings:
                 mock_settings.cross_channel_topicization = True
+                # BUG-108 (b): explicit — a bare MagicMock attribute is truthy.
+                mock_settings.discover_cross_channel_context = True
                 mock_settings.cross_channel_link_threshold = 0.3
                 mock_settings.topicization_batch_size = 50
 

@@ -361,6 +361,23 @@ PROCESSING_ANTHROPIC_INPUT_TOKEN_ESTIMATE=8000              # billing-safety cap
 PROCESSING_ANTHROPIC_OUTPUT_TOKEN_ESTIMATE=1500             # billing-safety cap estimate
 ```
 
+**Cross-channel topicization switches (BUG-108 b / R17).** Both are mirrored
+into the `tg_parser` service `environment:` block of `docker-compose.yml` with
+the `Settings` defaults, so nothing needs to be added to `.env` on the host
+(the worker does not read the bind-mounted `.env` — BUG-092). Override them in
+`.env` only to change the behaviour, then recreate the services.
+
+```env
+CROSS_CHANNEL_TOPICIZATION=true          # master switch: Phase 3 cross-channel linking; false = no linking and no context
+DISCOVER_CROSS_CHANNEL_CONTEXT=false     # other channels' topics in the Phase 2 discover prompt; needs the switch above
+```
+
+Rule: `CROSS_CHANNEL_TOPICIZATION=false` (or CLI `--no-cross-channel`) turns
+off everything cross-channel; with `true`, Phase 3 runs and other channels'
+topics enter the discover prompt only when `DISCOVER_CROSS_CHANNEL_CONTEXT=true`
+(default off — with it on, every discover call carries the whole catalog,
+~240k input tokens on 2026-12-02).
+
 ### Cron entry — F5-C deploy watch
 
 After deploying F5-C, install the deploy-time watch script. It samples the
