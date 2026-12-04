@@ -1,12 +1,12 @@
 # TG_parser Incremental Discover Prompt
-# Version: 1.0.0
+# Version: 1.1.0
 #
 # Prompt for Phase 2 LLM-based topic discovery (incremental topicization).
 # Assigns unmatched documents to existing topics or discovers new ones.
 
 metadata:
-  version: "1.0.1"
-  description: "Incremental topic discovery prompt for assigning documents to topics + untrusted-corpus note (F9 Phase 2)"
+  version: "1.1.0"
+  description: "Incremental topic discovery prompt for assigning documents to topics + untrusted-corpus note (F9 Phase 2) (BUG-108 b: no cross-channel rule)"
 
 system:
   prompt: |
@@ -29,7 +29,6 @@ system:
 
     Rules for NEW topics:
     - Do NOT create a topic that duplicates an existing one — check the existing topics list carefully
-    - Also check the CROSS-CHANNEL topics list (if provided) — do NOT create a topic that already exists in another channel
     - SINGLETON topic: one document with score >= 0.75 and text length >= 300 characters
     - CLUSTER topic: at least 2 documents from the unassigned batch with score >= 0.6
     - Each new topic needs a clear title, summary, scope_in, scope_out

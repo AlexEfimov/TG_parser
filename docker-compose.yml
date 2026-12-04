@@ -143,6 +143,14 @@ services:
       - TOPICIZATION_TEXT_CLEAN_MATCH_CHARS=${TOPICIZATION_TEXT_CLEAN_MATCH_CHARS:-1000}
       - TOPICIZATION_SUPPORTING_KEYWORD_TOPK=${TOPICIZATION_SUPPORTING_KEYWORD_TOPK:-30}
       - TOPICIZATION_SUPPORTING_SCORE_CUT=${TOPICIZATION_SUPPORTING_SCORE_CUT:-le}
+      # BUG-108 (b) / R17: cross-channel switches of incremental topicization —
+      # same OS-env-priority gotcha (BUG-078 / BUG-092): without these lines a
+      # value set in .env is ignored. CROSS_CHANNEL_TOPICIZATION is the master
+      # switch (Phase 3 linking); DISCOVER_CROSS_CHANNEL_CONTEXT additionally puts
+      # other channels' topics into the Phase 2 discover prompt (off: cost would
+      # scale with the whole catalog). Defaults equal the Settings defaults.
+      - CROSS_CHANNEL_TOPICIZATION=${CROSS_CHANNEL_TOPICIZATION:-true}
+      - DISCOVER_CROSS_CHANNEL_CONTEXT=${DISCOVER_CROSS_CHANNEL_CONTEXT:-false}
       - ANTHROPIC_HTTP_TIMEOUT_S=${ANTHROPIC_HTTP_TIMEOUT_S:-150}
       - ANTHROPIC_CALL_TIMEOUT_S=${ANTHROPIC_CALL_TIMEOUT_S:-420}
       # BUG-080: opt-in streaming (stream=true) for the Anthropic Messages API —

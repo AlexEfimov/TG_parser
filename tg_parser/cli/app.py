@@ -384,7 +384,10 @@ def topicize(
     cross_channel: bool | None = typer.Option(
         None,
         "--cross-channel/--no-cross-channel",
-        help="Enable/disable cross-channel context and auto-linking (default: from settings)",
+        help=(
+            "Enable/disable cross-channel auto-linking (Phase 3); discover context "
+            "additionally needs DISCOVER_CROSS_CHANNEL_CONTEXT (default: from settings)"
+        ),
     ),
 ):
     """
@@ -399,7 +402,9 @@ def topicize(
       --mode assign-only Только Phase 1 (0 LLM tokens) для uncovered docs.
 
     Cross-channel (incremental/auto only):
-      --cross-channel    Phase 2 sees topics from ALL channels; Phase 3 auto-creates TopicLinks.
+      --cross-channel    Phase 3 auto-creates TopicLinks; Phase 2 also sees topics from
+                         other channels only if DISCOVER_CROSS_CHANNEL_CONTEXT=true
+                         (default: false, BUG-108 b).
       --no-cross-channel Disable cross-channel features (per-channel only).
       (omit)             Use CROSS_CHANNEL_TOPICIZATION setting (default: True).
     """
@@ -417,7 +422,13 @@ def topicize(
     typer.echo(f"🏷️  Topicization канала: {channel}\n")
 
     if cross_channel is not None:
-        typer.echo(f"🔗 Cross-channel: {'enabled' if cross_channel else 'disabled'}")
+        from tg_parser.config import settings as _settings
+
+        discover_ctx = cross_channel and _settings.discover_cross_channel_context
+        typer.echo(
+            f"🔗 Phase 3 linking: {'enabled' if cross_channel else 'disabled'}; "
+            f"discover context: {'on' if discover_ctx else 'off'}"
+        )
 
     if force:
         _run_full_topicization(channel, force=True, no_bundles=no_bundles)

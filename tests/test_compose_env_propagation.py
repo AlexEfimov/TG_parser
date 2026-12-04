@@ -159,6 +159,14 @@ TOPICIZATION_SCORING_ENV = (
     "TOPICIZATION_SUPPORTING_KEYWORD_TOPK",
     "TOPICIZATION_SUPPORTING_SCORE_CUT",
 )
+# BUG-108 (b) / R17: the cross-channel switches of incremental topicization —
+# master switch (Phase 3) and the discover-context knob. Scheduler-critical (the
+# tick's discover and Phase 3 read them) and NOT the DB/LLM expansion the freeze
+# forbids; defaults are checked against Settings below.
+CROSS_CHANNEL_ENV = (
+    "CROSS_CHANNEL_TOPICIZATION",
+    "DISCOVER_CROSS_CHANNEL_CONTEXT",
+)
 SCHEDULER_CRITICAL_ENV = {
     "TELEGRAM_SESSION_KEY",  # F9 Phase-3 session-at-rest key (the 1fbc9b5 fix; BUG-085)
     "TELEGRAM_SESSION_NAME",
@@ -187,6 +195,9 @@ SCHEDULER_CRITICAL_ENV = {
     # with them — and NOT the DB/LLM expansion the freeze forbids. BUG-092: this
     # set is their only route in; defaults are checked against Settings below.
     *TOPICIZATION_SCORING_ENV,
+    # BUG-108 (b) / R17: see CROSS_CHANNEL_ENV above. BUG-092: this set is
+    # their only route in — without the compose lines a value in .env is ignored.
+    *CROSS_CHANNEL_ENV,
 }
 
 
@@ -227,6 +238,26 @@ def test_topicization_scoring_compose_default_equals_settings_default(
     default on prod; a drift between X and ``Settings`` would silently change
     scoring on the next recreate. Empty X is forbidden too: pydantic-settings
     would parse ``""`` (no ``env_ignore_empty``) and fail or mis-score.
+    """
+    from tg_parser.config.settings import Settings
+
+    defaults = _service_env_defaults(compose_config, "tg_parser")
+    assert var in defaults, f"{var} must be mirrored as `- {var}=${{{var}:-<default>}}`"
+    raw = defaults[var]
+    assert raw != "", f"{var} has an empty compose default"
+    field = Settings.model_fields[var.lower()]
+    parsed = getattr(Settings.model_validate({var.lower(): raw}), var.lower())
+    assert parsed == field.default, (var, raw, field.default)
+
+
+@pytest.mark.parametrize("var", CROSS_CHANNEL_ENV)
+def test_cross_channel_compose_default_equals_settings_default(
+    compose_config: dict, var: str
+) -> None:
+    """BUG-108 (b) / R17: an unset .env key leaves the worker on the code default.
+
+    Same contract as the scoring knobs: ``${VAR:-X}`` makes X the effective prod
+    default, so X must parse to the ``Settings`` default and must not be empty.
     """
     from tg_parser.config.settings import Settings
 

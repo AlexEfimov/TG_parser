@@ -999,13 +999,18 @@ async def _run_incremental_topicization_locked(
     3. Phase 1: assign_documents_to_topics (keyword matching, 0 LLM tokens)
     4. Update bundles for assigned docs
     5. Phase 2: LLM discover for unassigned docs (assign/create/unassignable)
-       - Phase 2 Enhancement: if cross_channel, load topics from ALL channels as context
+       - the prompt carries the channel's own topics only; other channels'
+         topics are added only if cross_channel AND
+         settings.discover_cross_channel_context (BUG-108 b / R17)
     6. Update bundles for LLM-assigned docs, create bundles for new topics
-    7. Phase 3: if cross_channel, auto-create TopicLinks for touched topics
+    7. Phase 3: if cross_channel (and not deferred), auto-create TopicLinks
+       for touched topics — independent of the discover-context knob
     8. Compute coverage_after and return result
 
     Args:
-        cross_channel: Enable cross-channel context + auto-linking.
+        cross_channel: Enable Phase 3 cross-channel auto-linking (master switch;
+            cross-channel context in discover additionally needs
+            settings.discover_cross_channel_context).
             None = use settings.cross_channel_topicization.
     """
     from tg_parser.config import settings
@@ -1305,9 +1310,13 @@ async def _run_incremental_topicization_locked(
             truly_unassignable: list[str] = []
             tokens_used = 0
 
-            # Phase 2 Enhancement: load cross-channel topics as context
+            # BUG-108 (b) / R17: other channels' topics go into the discover
+            # prompt only behind a separate knob — the whole catalog made every
+            # keyword-miss cost ~240k input tokens. Phase 3 linking below does
+            # not depend on it. bool(): tests swap ``settings`` for a MagicMock.
+            cross_context = bool(cross_channel and settings.discover_cross_channel_context)
             cross_channel_topics: list[dict] | None = None
-            if cross_channel and unassigned_refs:
+            if cross_context and unassigned_refs:
                 cross_channel_topics = await _load_cross_channel_topics(
                     channel_id,
                     topic_card_repo,
@@ -1355,6 +1364,18 @@ async def _run_incremental_topicization_locked(
                 existing_topic_ids = {card.id for card in existing_cards}
 
                 from tg_parser.api.metrics import record_topic_created
+
+                # BUG-108 (b): the mode of this run's discover context, once per
+                # run. ``cross_channel_topics`` is the number that goes into
+                # the prompt (the per-call line in _discover_single_batch
+                # prints the same number).
+                logger.info(
+                    "Phase 2 discover context: channel=%s cross_channel_context=%s "
+                    "cross_channel_topics=%d",
+                    channel_id,
+                    "on" if cross_context else "off",
+                    len(cross_channel_topics or []),
+                )
 
                 batch_size = settings.topicization_batch_size
                 total_batches = (len(unassigned_docs) + batch_size - 1) // batch_size
@@ -1529,7 +1550,9 @@ async def run_incremental_topicization_for_uncovered(
     Args:
         channel_id: Channel identifier
         assign_only: If True, run Phase 1 only (0 LLM tokens, no Phase 2)
-        cross_channel: Enable cross-channel context + auto-linking.
+        cross_channel: Enable Phase 3 cross-channel auto-linking (master switch;
+            cross-channel context in discover additionally needs
+            settings.discover_cross_channel_context, BUG-108 b).
             None = use settings.cross_channel_topicization.
         processed_repo: Optional DI for ProcessedDocumentRepo
         topic_card_repo: Optional DI for TopicCardRepo

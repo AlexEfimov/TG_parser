@@ -591,6 +591,7 @@ async def run_incremental_for_all_sources(
                             await run_topic_embedding(channel_id=channel_id, force=False)
 
                             # S4 AC-A: Phase 3 after topic embeddings (scheduler path).
+                            # Context in discover is a separate knob (BUG-108 b).
                             if settings.cross_channel_topicization:
                                 touched_topic_ids = _collect_touched_topic_ids(
                                     incr_result.assigned_keyword,

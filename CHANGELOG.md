@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### BUG-108 (b) / R17: Phase 2 discover больше не кладёт в промпт чужой каталог (2026-12-04)
+
+**Что было.** На каждый keyword-miss инкрементальной топикизации Phase 2 discover отправлял в Sonnet весь каталог инстанса — свои темы канала и все темы других каналов с `scope_in`: ~625 тыс. символов и ~240 тыс. input-токенов (≈ $0,72) на вызов у любого канала, ≈ 80 % учтённого LLM-расхода. Каждый новый канал удорожал каждый вызов по всем остальным.
+
+**Что стало (вариант A, решение владельца 2026-12-02).** В промпт discover идут только свои темы канала. Темы других каналов — только при `CROSS_CHANNEL_TOPICIZATION=true` **и** новой настройке `DISCOVER_CROSS_CHANNEL_CONTEXT=true` (по умолчанию `false`). Кросс-канальная линковка (Phase 3) не меняется: и inline, и в отложенном пути планировщика она зависит только от `CROSS_CHANNEL_TOPICIZATION`. Из системного промпта discover убрана строка «не создавать тему, существующую в другом канале» — дедупликацию между каналами проект намеренно не делает (multi-tenancy, `docs/plans/F5A_PERSISTENT_KB_PLAN.md`), связи строит Phase 3. Новая строка лога один раз на прогон — `Phase 2 discover context: … cross_channel_context=on|off cross_channel_topics=N`. Прогноз: `mediamedics` ~75 тыс. input-токенов, типичный канал ~7 тыс., `physics_of_business` ~3 тыс.; рост с числом каналов — 0.
+
+**Совместимость.**
+- Новая настройка `DISCOVER_CROSS_CHANNEL_CONTEXT` (по умолчанию `false`); она и `CROSS_CHANNEL_TOPICIZATION` теперь зеркалированы в `environment:` сервиса `tg_parser` в compose (BUG-092) — менять их нужно там или через `.env` с пересозданием; значения по умолчанию совпадают с `Settings`.
+- Промпт discover: `prompts/incremental_discover.yaml` — `metadata.version` 1.1.0; карточки, созданные discover, пишут `metadata.prompt_name = incremental_discover_v2` (было `v1`) — темы нового промпта отделяются SQL-запросом.
+- CLI `topicize --cross-channel/--no-cross-channel`: флаг управляет Phase 3; контекст в discover дополнительно требует `DISCOVER_CROSS_CHANNEL_CONTEXT`.
+- `DISCOVER_CROSS_CHANNEL_CONTEXT=true` не возвращает поведение до R17 один в один (запрещающей строки в системном промпте нет). Полный откат — образ плюс `prompts/incremental_discover.yaml` на хосте (смонтирован `:ro`) — [`BUG108B_R17_DEPLOY.md`](docs/runbooks/BUG108B_R17_DEPLOY.md) §4.
+
+Замер и решения владельца — [BUG-108](docs/notes/BUG_LOG.md), строка «R17: замер и решения (b)»; тесты — [`tests/test_bug108b_discover_context_ceiling.py`](tests/test_bug108b_discover_context_ceiling.py). Деплой — по GO, протокол — [`BUG108B_R17_DEPLOY.md`](docs/runbooks/BUG108B_R17_DEPLOY.md).
+
 ### BUG-109 (a) / R19: элементы темы отдаются порциями (2026-11-28)
 
 **Что было.** `get_topic_details` (MCP), ресурс `tgparser://topics/{topic_id}` и HTTP `GET /api/v1/topics/{id}/bundle` отдавали бандл темы целиком. Ответ по самой широкой теме прода (`mediamedics:post:14072`, 1 059–1 067 элементов) — 289 864 символа, MCP-клиент Claude Code его не принимал.

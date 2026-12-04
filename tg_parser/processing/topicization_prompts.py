@@ -229,7 +229,6 @@ Detect the dominant language of the input content and use it for all output fiel
 
 Rules for NEW topics:
 - Do NOT create a topic that duplicates an existing one — check the existing topics list carefully
-- Also check the CROSS-CHANNEL topics list (if provided) — do NOT create a topic that already exists in another channel
 - SINGLETON topic: one document with score >= 0.75 and text length >= 300 characters
 - CLUSTER topic: at least 2 documents from the unassigned batch with score >= 0.6
 - Each new topic needs a clear title, summary, scope_in, scope_out
@@ -275,7 +274,9 @@ def build_incremental_discover_prompt(
         existing_topics: [{id, title, scope_in}] — compact context of all channel topics
         unassigned_docs: [{source_ref, summary, topics, text_clean}] — docs to classify
         cross_channel_topics: [{id, title, scope_in, channel_id}] — topics from OTHER channels
-            (used as context only — documents must still be assigned to this channel's topics)
+            (used as context only — documents must still be assigned to this channel's topics).
+            Passed only when DISCOVER_CROSS_CHANNEL_CONTEXT is on (BUG-108 b / R17); by
+            default the prompt carries the channel's own topics only.
     """
     topics_text = ""
     for t in existing_topics:
@@ -333,5 +334,10 @@ Return structured JSON with assignments, new_topics, and unassignable."""
 
 
 def get_incremental_discover_prompt_name() -> str:
-    """Prompt name for metadata."""
-    return "incremental_discover_v1"
+    """Prompt name for metadata.
+
+    v2 (BUG-108 b / R17): no cross-channel rule in the system prompt and no other
+    channels' topics in the user prompt by default — cards discovered by the new
+    prompt are separable by ``metadata.prompt_name`` in SQL.
+    """
+    return "incremental_discover_v2"

@@ -328,7 +328,7 @@ class TestPromptNameFunctions:
         name = get_incremental_discover_prompt_name()
         assert isinstance(name, str)
         assert len(name) > 0
-        assert name == "incremental_discover_v1"
+        assert name == "incremental_discover_v2"  # BUG-108 (b) / R17
 
 
 class TestSystemPrompts:
