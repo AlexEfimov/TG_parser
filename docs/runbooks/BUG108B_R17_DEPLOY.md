@@ -80,7 +80,13 @@ ssh prod 'cd /home/user/TG_parser && docker compose --profile bot up -d --no-dep
 
 Если за несколько часов вызова discover не было — записать, что проверка отложена, и закрыть её первым вызовом (по Z1 — в среднем 1,2 вызова в сутки). `trigger_topicization` — write-инструмент, только по отдельному GO.
 
-**Отложенно, через 1–2 недели (чтение, SQL по шаблону `CLAUDE.md`):** число карточек с `metadata_json::jsonb->>'prompt_name' = '\''incremental_discover_v2'\''` (колонка — `Text`, без `::jsonb` оператор `->>` не применяется; кавычки — по шаблону `CLAUDE.md`) и маркеров unassignable (BUG-075) за окно — против установившейся базы v1 (≈ 65 % assigned, ≈ 20 % unassignable, ≈ 15 % new). Заметный рост доли new — сигнал дублей чужих тем; решение — владельцу.
+**Отложенно, через 1–2 недели (чтение, SQL по шаблону `CLAUDE.md`):** число карточек нового промпта и маркеров unassignable (BUG-075) за окно — против установившейся базы v1 (≈ 65 % assigned, ≈ 20 % unassignable, ≈ 15 % new). Заметный рост доли new — сигнал дублей чужих тем; решение — владельцу. Карточки v2 — готовой командой (`metadata_json` — `Text`: нужен `::jsonb`, пустую строку отсекает `NULLIF`; каждая одинарная кавычка SQL записана как `'\''`):
+
+```bash
+ssh prod 'docker exec -e PGOPTIONS="-c default_transaction_read_only=on -c statement_timeout=120s" tg_parser_postgres psql -X -e -v ON_ERROR_STOP=1 -U tg_parser_user -d tg_parser -c "SELECT count(*) AS v2_cards FROM topic_cards WHERE NULLIF(metadata_json, '\'''\'')::jsonb->>'\''prompt_name'\'' = '\''incremental_discover_v2'\''"'
+```
+
+`-e` должен напечатать `SELECT count(*) AS v2_cards FROM topic_cards WHERE NULLIF(metadata_json, '')::jsonb->>'prompt_name' = 'incremental_discover_v2'` — так команда прошла на локальном Postgres 2026-12-04 (те же два слоя shell, `ssh prod` заменён на `bash -c`).
 
 ## 4. Откат (по GO)
 
