@@ -465,6 +465,9 @@ async def test_s4_phase3_runs_after_topic_embedding_with_defer():
         mock_settings.scheduler_retopicize_threshold = 1
         mock_settings.scheduler_max_concurrent_sources = 1
         mock_settings.cross_channel_topicization = True
+        # BUG-108 (b): Phase 3 must not depend on the discover-context knob;
+        # explicit False — a bare MagicMock attribute is truthy.
+        mock_settings.discover_cross_channel_context = False
         mock_settings.cross_channel_link_threshold = 0.3
 
         from tg_parser.services.scheduler_service import run_incremental_for_all_sources

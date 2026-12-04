@@ -466,6 +466,10 @@ async def test_scheduler_deferred_path_keeps_phase3_without_context(monkeypatch)
             mock_settings.scheduler_retopicize_threshold = 1
             mock_settings.scheduler_max_concurrent_sources = 1
             mock_settings.cross_channel_topicization = True
+            # Explicit False: a bare MagicMock attribute is truthy, and the
+            # test must fail if the scheduler's Phase 3 ever starts to
+            # depend on the discover-context knob (checked by mutation).
+            mock_settings.discover_cross_channel_context = False
             mock_settings.cross_channel_link_threshold = 0.3
 
             from tg_parser.services.scheduler_service import run_incremental_for_all_sources
