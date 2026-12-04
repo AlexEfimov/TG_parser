@@ -8,11 +8,11 @@
 - Phase 3 (кросс-канальная линковка) не меняется: и inline, и отложенный путь планировщика зависят только от `CROSS_CHANNEL_TOPICIZATION`;
 - из системного промпта discover (YAML и fallback в коде) убрана строка «не создавать тему, существующую в другом канале»; `prompts/incremental_discover.yaml` — `metadata.version` 1.1.0; карточки discover пишут `metadata.prompt_name = incremental_discover_v2`;
 - новая строка лога один раз на прогон: `Phase 2 discover context: channel=… cross_channel_context=on|off cross_channel_topics=N`; строка `Phase 2 discover call: …` прежняя, при (A) в ней `cross_channel_topics=0`;
-- compose: в `environment:` сервиса `tg_parser` зеркалированы `CROSS_CHANNEL_TOPICIZATION=${…:-true}` и `DISCOVER_CROSS_CHANNEL_CONTEXT=${…:-false}` (урок BUG-092). В `.env` хоста ни того, ни другого ключа нет — значения по умолчанию совпадают с `Settings`, `.env` не трогается.
+- compose: в `environment:` сервиса `tg_parser` зеркалированы `CROSS_CHANNEL_TOPICIZATION=${…:-true}` и `DISCOVER_CROSS_CHANNEL_CONTEXT=${…:-false}` (урок BUG-092). Значения по умолчанию в compose совпадают с `Settings`; `.env` хоста не читается и не меняется — эффективное значение проверяется после пересоздания по окружению контейнера (§2, строка «Окружение»).
 
 Замер и решения владельца — [BUG-108](../notes/BUG_LOG.md), строка «R17: замер и решения (b)».
 
-**Не docs-only:** меняется код `tg_parser` (планировщик и topicization), промпт в `prompts/` (смонтирован в контейнеры `:ro`) и compose. Миграции нет, данные не трогаются.
+**Не docs-only:** меняется код topicization в `tg_parser` (в `scheduler_service.py` — только комментарий, поведение планировщика прежнее), промпт в `prompts/` (смонтирован в контейнеры `:ro`) и compose. Миграции нет, данные не трогаются.
 
 ---
 
@@ -38,7 +38,6 @@
 | Образы | `docker inspect --format "{{.Name}} {{.Image}} {{.State.StartedAt}}" tg_parser tg_parser_mcp tg_parser_bot` — ожидается `5f8397b6f0fb` | |
 | Фаза тика | `docker logs --since 2h tg_parser 2>&1 \| grep -F "Incremental pipeline completed"` | |
 | База для сравнения | `docker logs --since 72h tg_parser 2>&1 \| grep -E "Phase 2 discover call\|Phase 2 batch"` — последние вызовы до деплоя | |
-| Ключи `.env` | `grep -o "^[A-Z0-9_]*=" /home/user/TG_parser/.env \| grep -E "CROSS_CHANNEL\|DISCOVER_CROSS"` — ожидается пусто | |
 
 **Точка отката (запись на хосте — по GO, можно в одном GO с деплоем):**
 
@@ -67,7 +66,7 @@ ssh prod 'cd /home/user/TG_parser && docker compose --profile bot up -d --no-dep
 | Образ `tg_parser:latest` | |
 | Пересоздание, время | |
 | Новая фаза тика | |
-| Окружение | `docker exec tg_parser env \| grep -E "^(CROSS_CHANNEL_TOPICIZATION\|DISCOVER_CROSS_CHANNEL_CONTEXT)="` — `true` / `false` |
+| Окружение | `docker exec tg_parser env \| grep -E "^(CROSS_CHANNEL_TOPICIZATION\|DISCOVER_CROSS_CHANNEL_CONTEXT)="` — `true` / `false`. Compose подставляет значения `${VAR:-default}` из `.env` хоста, поэтому эта строка — проверка эффективного значения без чтения `.env`; иное значение — стоп и вопрос владельцу |
 
 ## 3. Проверка (чтение)
 
@@ -81,7 +80,7 @@ ssh prod 'cd /home/user/TG_parser && docker compose --profile bot up -d --no-dep
 
 Если за несколько часов вызова discover не было — записать, что проверка отложена, и закрыть её первым вызовом (по Z1 — в среднем 1,2 вызова в сутки). `trigger_topicization` — write-инструмент, только по отдельному GO.
 
-**Отложенно, через 1–2 недели (чтение, SQL по шаблону `CLAUDE.md`):** число карточек с `metadata_json->>'prompt_name' = 'incremental_discover_v2'` и маркеров unassignable (BUG-075) за окно — против установившейся базы v1 (≈ 65 % assigned, ≈ 20 % unassignable, ≈ 15 % new). Заметный рост доли new — сигнал дублей чужих тем; решение — владельцу.
+**Отложенно, через 1–2 недели (чтение, SQL по шаблону `CLAUDE.md`):** число карточек с `metadata_json::jsonb->>'prompt_name' = '\''incremental_discover_v2'\''` (колонка — `Text`, без `::jsonb` оператор `->>` не применяется; кавычки — по шаблону `CLAUDE.md`) и маркеров unassignable (BUG-075) за окно — против установившейся базы v1 (≈ 65 % assigned, ≈ 20 % unassignable, ≈ 15 % new). Заметный рост доли new — сигнал дублей чужих тем; решение — владельцу.
 
 ## 4. Откат (по GO)
 
