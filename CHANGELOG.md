@@ -21,6 +21,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Замер и решения владельца — [BUG-108](docs/notes/BUG_LOG.md), строка «R17: замер и решения (b)»; тесты — [`tests/test_bug108b_discover_context_ceiling.py`](tests/test_bug108b_discover_context_ceiling.py). Деплой — по GO, протокол — [`BUG108B_R17_DEPLOY.md`](docs/runbooks/BUG108B_R17_DEPLOY.md).
 
+**Деплой 2026-12-04** ([PR #466](https://github.com/AlexEfimov/TG_parser/pull/466), образ `6edc8c699caf`): окружение `CROSS_CHANNEL_TOPICIZATION=true`, `DISCOVER_CROSS_CHANNEL_CONTEXT=false`; тики `failed=0`, Phase 3 создаёт связи. Проверка первого вызова discover отложена — вызова ещё не было; протокол [`BUG108B_R17_DEPLOY.md`](docs/runbooks/BUG108B_R17_DEPLOY.md).
+
 ### BUG-109 (a) / R19: элементы темы отдаются порциями (2026-11-28)
 
 **Что было.** `get_topic_details` (MCP), ресурс `tgparser://topics/{topic_id}` и HTTP `GET /api/v1/topics/{id}/bundle` отдавали бандл темы целиком. Ответ по самой широкой теме прода (`mediamedics:post:14072`, 1 059–1 067 элементов) — 289 864 символа, MCP-клиент Claude Code его не принимал.

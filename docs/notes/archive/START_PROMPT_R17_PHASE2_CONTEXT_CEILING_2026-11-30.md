@@ -1,11 +1,11 @@
 # START PROMPT — R17: потолок контекста Phase 2 discover (BUG-108 b)
 
-**Дата:** 2026-11-30 · **Сессия:** R17 по [`PLAN_REMEDIATION_BOT_MCP_2026-08-12.md`](PLAN_REMEDIATION_BOT_MCP_2026-08-12.md) §4b · **Баг:** [BUG-108](BUG_LOG.md) (b)
+**Дата:** 2026-11-30 · **Сессия:** R17 по [`PLAN_REMEDIATION_BOT_MCP_2026-08-12.md`](../PLAN_REMEDIATION_BOT_MCP_2026-08-12.md) §4b · **Баг:** [BUG-108](../BUG_LOG.md) (b)
 **Ветка:** новая от `main`, `claude/fix-bug108b-phase2-context-ceiling`. **Размер — S/M.**
 
 **Goal (одной строкой):** вызов Phase 2 discover перестаёт класть в Sonnet весь каталог тем инстанса. Цена вызова ограничена потолком, выбранным по замеру §3, и почти не растёт с числом чужих каналов. Назначение документов в темы своего канала и Phase 3 linking не ломаются. После деплоя `prompt_chars` и `input_tokens` следующего вызова discover на проде — в пределах прогноза §3.
 
-> Прод — по разделу «Прод» в [`CLAUDE.md`](../../CLAUDE.md). До GO — только чтение из списка; деплой и любая запись на хосте — только по явному GO владельца, одно GO — одно названное действие. Commit — по просьбе владельца.
+> Прод — по разделу «Прод» в [`CLAUDE.md`](../../../CLAUDE.md). До GO — только чтение из списка; деплой и любая запись на хосте — только по явному GO владельца, одно GO — одно названное действие. Commit — по просьбе владельца.
 >
 > R18 (BUG-106, линковка), R20 (BUG-109 b + BUG-110) и O1 не начинать: R18 правит тот же `topicization_service.py` и идёт после R17. Карточки и бандлы не менять, пересборки нет. Платные вызовы LLM — только по решению §3 п. 4.
 
@@ -35,12 +35,12 @@
 
 ## 1. Состояние на входе (снято 2026-11-30 с `main` = `fb500f8` или более позднего docs-only коммита, сверить)
 
-**Прод:** код `492d83b` (R19), образ `5f8397b6f0fb` на `tg_parser`, `tg_parser_mcp`, `tg_parser_bot`; пересозданы 2026-11-29 21:13Z; фаза тика ≈ `:14` ([`BUG109A_R19_DEPLOY.md`](../runbooks/BUG109A_R19_DEPLOY.md)). На `main` после R19 — только документы (PR #464). Тег отката R19 `tg_parser:pre-r19-2026-11-29` ещё на хосте.
+**Прод:** код `492d83b` (R19), образ `5f8397b6f0fb` на `tg_parser`, `tg_parser_mcp`, `tg_parser_bot`; пересозданы 2026-11-29 21:13Z; фаза тика ≈ `:14` ([`BUG109A_R19_DEPLOY.md`](../../runbooks/BUG109A_R19_DEPLOY.md)). На `main` после R19 — только документы (PR #464). Тег отката R19 `tg_parser:pre-r19-2026-11-29` ещё на хосте.
 
 **Как устроен вызов discover:**
 
 - Phase 1 (keyword-assign) не нашла тему документу → Phase 2. Документы режутся на батчи по `topicization_batch_size` (по умолчанию 50), на каждый батч — один вызов Sonnet через `_discover_single_batch` → `generate_with_usage`, стадия `topicization_discover`.
-- В промпт идут два списка ([`topicization_prompts.py`](../../tg_parser/processing/topicization_prompts.py) `build_incremental_discover_prompt`):
+- В промпт идут два списка ([`topicization_prompts.py`](../../../tg_parser/processing/topicization_prompts.py) `build_incremental_discover_prompt`):
   - **свои темы канала** — `id | title | scope` всех карточек канала. На них документ можно **назначить**: это ядро решения;
   - **темы других каналов** — `channel | title | scope` **всех** живых карточек остальных каналов (`_load_cross_channel_topics` → `list_all_except_deleted`). Назначать в них нельзя: «for deduplication context only — do NOT assign documents to these». Влияют они на **создание** новой темы, причём две инструкции противоречат друг другу:
     - системный промпт, который реально уходит в модель (`prompts/incremental_discover.yaml:32`, fallback — `INCREMENTAL_DISCOVER_SYSTEM_PROMPT`): «do NOT create a topic that already exists in another channel» — чужой контекст может **подавлять** создание темы;
