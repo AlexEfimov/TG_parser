@@ -42,8 +42,10 @@
 **Точка отката (запись на хосте — по GO, можно в одном GO с деплоем):**
 
 ```bash
-ssh prod 'docker tag tg_parser:latest tg_parser:pre-r17-<дата> && docker images tg_parser:pre-r17-<дата> --format "{{.ID}}"'
-# ожидается 5f8397b6f0fb — один тег на три сервиса
+# запись (по GO)
+ssh prod 'docker tag tg_parser:latest tg_parser:pre-r17-<дата>'
+# чтение — отдельным вызовом (CLAUDE.md: чтение и запись не смешивать); ожидается 5f8397b6f0fb — один тег на три сервиса
+ssh prod 'docker images tg_parser:pre-r17-<дата> --format "{{.ID}}"'
 ```
 
 Записать и HEAD хоста до `pull` — он нужен откату промпта (§4).
@@ -76,7 +78,7 @@ ssh prod 'cd /home/user/TG_parser && docker compose --profile bot up -d --no-dep
 |---|---|---|
 | Контейнеры | три healthy, образ новый у всех | `6edc8c699caf` у всех трёх, healthy, перезапусков 0; ошибок в логах после старта нет |
 | Первый тик | `failed=0` | 20:40:19Z — `succeeded=18, failed=0`, 60,40 с. Следующие 15 тиков (до 11:40Z 2026-12-05) — тоже `failed=0`, 55–92 с |
-| Первый вызов discover после деплоя | строка `Phase 2 discover context: … cross_channel_context=off cross_channel_topics=0`; в `Phase 2 discover call` — `cross_channel_topics=0`, `prompt_chars` и `input_tokens` (из `Phase 2 batch`) в пределах прогноза §0 для этого канала; исход без ошибок парсинга | **Отложено.** До 2026-12-05 ≈ 12:00Z (16 тиков) вызова не было: строк `Phase 2 discover …` в логах нет, в первом тике у всех 18 каналов `candidates=0` |
+| Первый вызов discover после деплоя | строка `Phase 2 discover context: … cross_channel_context=off cross_channel_topics=0`; в `Phase 2 discover call` — `cross_channel_topics=0`, `prompt_chars` и `input_tokens` (из `Phase 2 batch`) в пределах прогноза §0 для этого канала; исход без ошибок парсинга | **Отложено.** До 2026-12-05 ≈ 12:00Z (16 тиков) вызова не было: строк `Phase 2 discover …` в логах нет. Строка `Phase 2 discover context` пишется при каждом входе в Phase 2, поэтому её отсутствие означает, что в Phase 2 не попал ни один документ |
 | Prometheus | прирост `tg_parser_llm_tokens_total{stage="topicization_discover"}` за вызов совпадает с `input_tokens` из лога | **Отложено** вместе с вызовом. Серии `stage="topicization_discover"` созданы на трёх процессах (`api`, `mcp`, `bot`), prompt и completion — 0 |
 | Phase 3 | в тике с discover: связи созданы (`Cross-channel links after topic embed …`) или их ноль по делу; ошибок `_run_cross_channel_linking` нет | Тика с discover ещё не было. Отложенный путь планировщика при ручке `false` работает: `Cross-channel links after topic embed` — `Lab4health` 86 (03:40Z), `genotek` 4 и `mediamedics` 25 (04:40Z), `foodf4thought` 23 (08:40Z), `profendocrinologist` 4 и `tgnikitin` 10 (11:40Z); тики `failed=0`, ошибок `_run_cross_channel_linking` нет |
 

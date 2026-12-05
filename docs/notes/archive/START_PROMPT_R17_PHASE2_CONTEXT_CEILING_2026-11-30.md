@@ -16,7 +16,7 @@
 > Стартую R17 — потолок контекста Phase 2 discover (BUG-108 b).
 >
 > Прочитай:
-> 1. `docs/notes/START_PROMPT_R17_PHASE2_CONTEXT_CEILING_2026-11-30.md` — **этот файл целиком**
+> 1. `docs/notes/archive/START_PROMPT_R17_PHASE2_CONTEXT_CEILING_2026-11-30.md` — **этот файл целиком**
 > 2. `docs/notes/BUG_LOG.md` — запись **BUG-108** (Status, (a) — что сделано, известные дыры, Proposed fix)
 > 3. `docs/notes/Z1_PROD_MEASUREMENT_2026-11-27.md` — §5 (вход для R17) и §8 (как получены факты)
 > 4. `docs/notes/PLAN_REMEDIATION_BOT_MCP_2026-08-12.md` — §4b, строка R17
