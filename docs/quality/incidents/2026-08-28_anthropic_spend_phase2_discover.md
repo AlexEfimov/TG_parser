@@ -4,7 +4,7 @@
 **Observed in:** production (VPS, `ssh prod`)
 **Component(s):** `topicization` · `scheduler` · `observability`
 **Severity:** P2 (cost quality gap; not an outage. Billing-block on prod is a side effect of empty API credits.)
-**Status:** triaged 2026-09-23 → [BUG-108](../../notes/BUG_LOG.md) (code fix pending). Billing block over: last `AnthropicBillingError` 2026-09-03 08:32Z, no failed attempts since. Today's large Anthropic hole was another program on the same account, confirmed by the owner in Console.
+**Status:** fixed → `1a63e40` (PR #466). Triaged 2026-09-23 → [BUG-108](../../notes/BUG_LOG.md), `resolved` 2026-12-06: (a) observability — R13, [PR #445](https://github.com/AlexEfimov/TG_parser/pull/445), deployed 2026-09-23; (b) context ceiling — R17, [PR #466](https://github.com/AlexEfimov/TG_parser/pull/466), deployed 2026-12-04. The first discover calls after R17 cost 14 810 and 24 987 input tokens against ~240k before ([`BUG108B_R17_DEPLOY.md`](../../runbooks/BUG108B_R17_DEPLOY.md) §3). The "~$0.80/miss" in the title is the state on 2026-08-28. Billing block over: last `AnthropicBillingError` 2026-09-03 08:32Z, no failed attempts since. Today's large Anthropic hole was another program on the same account, confirmed by the owner in Console.
 **Author:** Cursor agent, session 2026-08-28
 
 ---

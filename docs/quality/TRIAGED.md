@@ -23,7 +23,7 @@ See [`TAXONOMY.md`](TAXONOMY.md) for label definitions.
 **Labels:** `topicization` · `perf` · `P2`
 **Incident file:** [`incidents/2026-08-28_anthropic_spend_phase2_discover.md`](incidents/2026-08-28_anthropic_spend_phase2_discover.md)
 **Disposition:** **triaged → [BUG-108](../notes/BUG_LOG.md)** — (a) observability in R13, (b) context cap in R17 ([`PLAN_REMEDIATION_BOT_MCP_2026-08-12.md`](../notes/PLAN_REMEDIATION_BOT_MCP_2026-08-12.md) §4a)
-**Status:** open, code fix pending. Billing block itself is over: last `AnthropicBillingError` 2026-09-03 08:32Z, zero failed attempts since (prod read 2026-09-23).
+**Status:** resolved 2026-12-06 — (a) R13, [PR #445](https://github.com/AlexEfimov/TG_parser/pull/445); (b) R17, [PR #466](https://github.com/AlexEfimov/TG_parser/pull/466), deployed 2026-12-04; first discover calls after R17 cost 14 810 and 24 987 input tokens against ~240k ([`BUG108B_R17_DEPLOY.md`](../runbooks/BUG108B_R17_DEPLOY.md) §3). Billing block itself is over: last `AnthropicBillingError` 2026-09-03 08:32Z, zero failed attempts since (prod read 2026-09-23).
 
 ### Why BUG_LOG, not a sprint
 
